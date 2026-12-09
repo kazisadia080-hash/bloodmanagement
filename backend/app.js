@@ -1,6 +1,13 @@
 import express from 'express'; import cors from 'cors'; import bcrypt from 'bcryptjs'; import jwt from 'jsonwebtoken'; import crypto from 'crypto'; import multer from 'multer'; import path from 'path'; import fs from 'fs'; import 'dotenv/config'; import {pool,query} from './config/db.js'; import {auth,roles} from './middleware/auth.js';
 import {sendBrevoEmail} from './services/brevo.js';
-const app=express(); const uploadDir=path.resolve('uploads'); fs.mkdirSync(uploadDir,{recursive:true}); const fileStorage=multer.diskStorage({destination:uploadDir,filename:(req,file,cb)=>cb(null,`${req.user.id}-${Date.now()}${path.extname(file.originalname).toLowerCase()}`)}); const upload=multer({storage:fileStorage,limits:{fileSize:3*1024*1024},fileFilter:(req,file,cb)=>cb(null,/^image\/(jpeg|png|webp)$/.test(file.mimetype))}); app.use(cors({origin:process.env.CLIENT_URL||'http://localhost:5173'})); app.use(express.json()); app.use('/uploads',express.static(uploadDir));
+const app=express();
+// Vercel functions cannot write inside the deployed project directory. /tmp is writable
+// during a function instance, but files there are temporary; use cloud storage for durable photos.
+const uploadDir=process.env.VERCEL?path.join('/tmp','lifedrop-uploads'):path.resolve('uploads');
+fs.mkdirSync(uploadDir,{recursive:true});
+const fileStorage=multer.diskStorage({destination:uploadDir,filename:(req,file,cb)=>cb(null,`${req.user.id}-${Date.now()}${path.extname(file.originalname).toLowerCase()}`)});
+const upload=multer({storage:fileStorage,limits:{fileSize:3*1024*1024},fileFilter:(req,file,cb)=>cb(null,/^image\/(jpeg|png|webp)$/.test(file.mimetype))});
+app.use(cors({origin:process.env.CLIENT_URL||'http://localhost:5173'})); app.use(express.json()); app.use('/uploads',express.static(uploadDir));
 const token=u=>jwt.sign({id:u.id,role:u.role,email:u.email},process.env.JWT_SECRET,{expiresIn:'7d'});
 const notify=async(userId,title,message,type,id)=>{const result=await query('INSERT INTO notifications(user_id,title,message,entity_type,entity_id) VALUES(?,?,?,?,?)',[userId,title,message,type,id]);const [users]=await query('SELECT name,email FROM users WHERE id=?',[userId]);if(users.length&&process.env.BREVO_API_KEY&&process.env.BREVO_SENDER_EMAIL)sendBrevoEmail({toEmail:users[0].email,toName:users[0].name,subject:title,textContent:message,htmlContent:`<h2>${title}</h2><p>${message}</p>`}).catch(error=>console.error('Notification email failed:',error.message));return result};
 process.on('unhandledRejection',error=>console.error('Unhandled API error:',error.message));
