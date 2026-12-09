@@ -39,4 +39,8 @@ app.get('/api/admin/audit-logs',auth,roles('admin'),async(req,res)=>{const [rows
 app.get('/api/admin/reports',auth,roles('admin'),async(req,res)=>{const [bloodGroups]=await query('SELECT blood_group label,COUNT(*) value FROM donor_profiles GROUP BY blood_group');const [districts]=await query('SELECT district label,COUNT(*) value FROM donor_profiles GROUP BY district');const [statuses]=await query('SELECT status label,COUNT(*) value FROM blood_requests GROUP BY status');res.json({bloodGroups,districts,statuses})});
 app.get('/api/admin/settings',auth,roles('admin'),async(req,res)=>{const [rows]=await query('SELECT * FROM application_settings');res.json(rows)});
 app.patch('/api/admin/settings/cooldown',auth,roles('admin'),async(req,res)=>{const days=Number(req.body.days);if(!Number.isInteger(days)||days<1||days>3650)return res.status(400).json({message:'Cooldown must be a whole number from 1 to 3650'});await query("INSERT INTO application_settings(setting_key,setting_value) VALUES('donation_cooldown_days',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",[String(days)]);await query('INSERT INTO audit_logs(admin_id,action,entity_type,details) VALUES(?,?,?,?)',[req.user.id,'cooldown_change','settings',JSON.stringify({days})]);res.json({message:'Cooldown updated'})});
-app.use((e,req,res,next)=>res.status(500).json({message:'Server error',detail:process.env.NODE_ENV==='development'?e.message:undefined})); app.listen(process.env.PORT||5000,()=>console.log('API running on '+(process.env.PORT||5000)));
+app.use((e,req,res,next)=>res.status(500).json({message:'Server error',detail:process.env.NODE_ENV==='development'?e.message:undefined}));
+
+// Vercel imports the Express app as a serverless function. Keep listen() for local development only.
+export default app;
+if (!process.env.VERCEL) app.listen(process.env.PORT||5000,()=>console.log('API running on '+(process.env.PORT||5000)));
