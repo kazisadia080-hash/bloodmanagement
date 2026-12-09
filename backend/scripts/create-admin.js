@@ -1,0 +1,10 @@
+import bcrypt from 'bcryptjs';
+import 'dotenv/config';
+import {query} from '../config/db.js';
+const email=process.env.ADMIN_EMAIL||'admin@lifeflow.local';
+const password=process.env.ADMIN_PASSWORD||'Admin12345!';
+const username=process.env.ADMIN_USERNAME||'admin';
+const hash=await bcrypt.hash(password,12);
+await query("INSERT INTO users(name,username,email,password_hash,role,is_verified) VALUES('System Administrator',?,?,?,'admin',1) ON DUPLICATE KEY UPDATE password_hash=VALUES(password_hash),role='admin',is_verified=1",[username,email,hash]);
+console.log(`Admin ready: ${email} / ${password}`);
+process.exit(0);
